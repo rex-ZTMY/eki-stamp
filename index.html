@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>鉄道駅スタンプラリー</title>
+<meta name="description" content="訪れた鉄道駅をスタンプラリー形式で登録し、地図で見返せるWebアプリ（JR・私鉄・地下鉄など全国9,046駅）">
+<meta name="theme-color" content="#0a7a42">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-180.png" sizes="180x180">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="駅スタンプ">
+<link href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;color:#202124;background:#f8f9fa}
+#app{display:flex;flex-direction:column;height:100dvh}
+header{padding:8px 12px;background:#fff;border-bottom:1px solid #e0e0e0;display:flex;align-items:center;gap:10px;z-index:5}
+header h1{font-size:16px;margin:0;white-space:nowrap}
+#progress{font-size:13px;color:#5f6368;white-space:nowrap}
+#searchwrap{flex:1;position:relative;min-width:0}
+#search{width:100%;padding:9px 12px;border:1px solid #dadce0;border-radius:999px;font-size:15px;outline:none;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+#suggest{position:absolute;top:44px;left:0;right:0;background:#fff;border-radius:12px;box-shadow:0 4px 16px rgba(0,0,0,.2);max-height:50vh;overflow:auto;display:none;z-index:20}
+#suggest div{padding:11px 14px;border-bottom:1px solid #f1f3f4;cursor:pointer;font-size:15px}
+#suggest div:active{background:#fef7e0}
+#suggest small{color:#80868b;margin-left:6px}
+main{flex:1;position:relative;overflow:hidden}
+.view{position:absolute;inset:0;display:none}
+.view.active{display:block}
+#map{position:absolute;inset:0}
+#mapfallback{position:absolute;inset:0;display:none;align-items:center;justify-content:center;text-align:center;padding:24px;color:#5f6368;background:#e8f0e8}
+#locbtn{position:absolute;right:12px;bottom:96px;width:48px;height:48px;border-radius:50%;border:none;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:22px;cursor:pointer;z-index:4;color:#1a73e8}
+#checkbtn{position:absolute;left:12px;right:72px;bottom:96px;padding:14px;border:none;border-radius:999px;background:#1a73e8;color:#fff;font-size:16px;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.3);cursor:pointer;z-index:4}
+#statuschip{position:absolute;left:12px;top:10px;background:rgba(255,255,255,.95);border-radius:999px;padding:6px 12px;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.2);z-index:4;cursor:pointer;max-width:80%}
+#specifybanner{position:absolute;left:12px;right:12px;top:48px;background:#202124;color:#fff;border-radius:12px;padding:12px 14px;display:none;z-index:6;font-size:15px}
+#specifybanner button{float:right;background:#5f6368;color:#fff;border:none;border-radius:8px;padding:6px 12px;cursor:pointer}
+nav{display:flex;background:#fff;border-top:1px solid #e0e0e0;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;padding:10px 0 8px;border:none;background:none;font-size:13px;color:#5f6368;cursor:pointer}
+nav button.active{color:#065f33;font-weight:700;border-top:3px solid #0a7a42}
+.scroll{height:100%;overflow:auto;padding:14px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.bar{height:10px;background:#e0e0e0;border-radius:5px;overflow:hidden;margin:8px 0}
+.bar>i{display:block;height:100%;background:#0a7a42}
+.prefrow{display:flex;align-items:center;gap:8px;font-size:14px;padding:3px 0}
+.prefrow .name{width:52px}.prefrow .bar{flex:1;margin:0}.prefrow .num{width:64px;text-align:right;color:#5f6368}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.filters input,.filters select{padding:9px;border:1px solid #dadce0;border-radius:10px;font-size:15px;background:#fff}
+.filters input{flex:1;min-width:140px}
+.station{display:flex;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:12px;margin-bottom:8px;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.stamp{width:38px;height:38px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px;background:#e0e0e0;color:#9e9e9e}
+.stamp.done{background:#e6f4ea;color:#065f33;border:2px solid #0a7a42}
+.station .nm{font-weight:600}.station .sub{font-size:13px;color:#80868b}
+#sheet{position:absolute;left:0;right:0;bottom:0;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -4px 20px rgba(0,0,0,.25);padding:18px;z-index:10;display:none;max-height:70%;overflow:auto}
+#sheet h2{margin:0 32px 4px 0;font-size:20px}
+#sheet .close{position:absolute;right:12px;top:12px;width:34px;height:34px;border-radius:50%;border:none;background:#f1f3f4;font-size:16px;cursor:pointer}
+.btn{display:inline-block;padding:11px 16px;border-radius:999px;border:none;background:#0a7a42;color:#fff;font-size:15px;font-weight:700;cursor:pointer;margin:6px 6px 0 0;text-decoration:none}
+.btn.gray{background:#f1f3f4;color:#202124}.btn.blue{background:#1a73e8}
+#toasts{position:absolute;left:12px;right:12px;bottom:160px;z-index:30;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{background:#202124;color:#fff;border-radius:12px;padding:13px 14px;display:flex;gap:10px;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.3);pointer-events:auto;font-size:15px}
+.toast .msg{flex:1}
+.toast button{background:none;border:none;color:#8ab4f8;font-size:15px;cursor:pointer;white-space:nowrap}
+.toast .x{color:#bdc1c6;font-size:18px}
+label.radio{display:inline-flex;gap:6px;align-items:center;margin-right:16px;font-size:16px;padding:6px 0}
+.small{font-size:13px;color:#5f6368;line-height:1.7}
+.dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.4)}
+@media(min-width:700px){#checkbtn{right:auto;width:340px}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <div><h1>鉄道駅スタンプラリー</h1><div id="progress">読み込み中…</div></div>
+  <div id="searchwrap">
+    <input id="search" type="search" placeholder="駅名・路線名・都道府県で検索" autocomplete="off">
+    <div id="suggest"></div>
+  </div>
+</header>
+<main>
+  <section id="view-map" class="view active">
+    <div id="map"></div>
+    <div id="mapfallback"><div>地図を読み込めませんでした。<br>通信環境をご確認ください。スタンプ帳からの手動登録は使えます。</div></div>
+    <div id="statuschip">現在地を取得中…</div>
+    <div id="specifybanner">地図をタップして現在地を指定してください<button id="specifycancel">キャンセル</button></div>
+    <button id="checkbtn">現在地で判定する</button>
+    <button id="locbtn" title="現在地へ戻る">◎</button>
+  </section>
+  <section id="view-book" class="view"><div class="scroll" id="book"></div></section>
+  <section id="view-settings" class="view"><div class="scroll" id="settings"></div></section>
+  <div id="sheet"></div>
+  <div id="toasts"></div>
+</main>
+<nav>
+  <button data-view="map" class="active">🗺 地図</button>
+  <button data-view="book">📖 スタンプ帳</button>
+  <button data-view="settings">⚙ 設定</button>
+</nav>
+</div>
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const LS_VISITS="eki.visits.v1",LS_SET="eki.settings.v1",LS_POS="eki.lastpos.v1";
+let stations=[],byId=new Map(),visits={},settings={radius:200};
+try{visits=JSON.parse(localStorage.getItem(LS_VISITS)||"{}")}catch(e){visits={}}
+try{Object.assign(settings,JSON.parse(localStorage.getItem(LS_SET)||"{}"))}catch(e){}
+let map=null,mapReady=false,pos=null,accuracy=null,posMarker=null,userMoved=false,centeredOnce=false,specifyMode=false,watchId=null;
+let lastAutoCheckState=null;const autoSuppressed=new Set(),seenToastKeys=new Set(),activeToasts=new Map();
+const TOAST_MAX=2,shownAutoInfo=new Set();let lastAutoInfoAt=0,lastCheckAt=0,lastCheckPos=null,lastPosSaveAt=0;
+const saveVisits=()=>localStorage.setItem(LS_VISITS,JSON.stringify(visits));
+const saveSettings=()=>localStorage.setItem(LS_SET,JSON.stringify(settings));
+function haversine(a,b,c,d){const R=6371000,t=x=>x*Math.PI/180;const h=Math.sin(t(c-a)/2)**2+Math.cos(t(a))*Math.cos(t(c))*Math.sin(t(d-b)/2)**2;return 2*R*Math.asin(Math.sqrt(h))}
+function fmtDist(m){return m<1000?Math.round(m)+"m":(m/1000).toFixed(m<10000?1:0)+"km"}
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function lineSummary(s,max,q){let ls=s.lines.map(l=>l[1]);if(q)ls=[...ls.filter(x=>x.includes(q)),...ls.filter(x=>!x.includes(q))];return ls.slice(0,max||2).join("・")+(ls.length>(max||2)?` ほか${ls.length-(max||2)}路線`:"")}
+function matchesQuery(s,q){return s.name.includes(q)||s.prefecture.includes(q)||s.lines.some(l=>l[0].includes(q)||l[1].includes(q))}
+const toastTimers=new Map();
+function removeToast(el){
+  if(!el)return;
+  const k=el.dataset&&el.dataset.key;
+  if(k&&toastTimers.has(k)){clearTimeout(toastTimers.get(k));toastTimers.delete(k)}
+  if(k&&activeToasts.get(k)===el)activeToasts.delete(k);
+  el.remove();
+}
+function toast(msg,actionLabel,actionFn,ms,key){
+  const box=$("#toasts");
+  // キーなし通知も文面で重複判定する。手動判定・自動判定のどちらの経路でも必ずここを通る。
+  if(!key)key="msg:"+msg;
+  const isJudgement=key.startsWith("check:")||key.startsWith("stamp:");
+  // 既に表示中の同じポップ（同じキー、または同じ文面）があれば新規作成しない。
+  // 文面だけ更新し、自動消去タイマーを延ばして既存の1個を使い続ける。
+  let existing=activeToasts.get(key);
+  if(existing&&!existing.isConnected){activeToasts.delete(key);existing=null}
+  if(!existing){
+    for(const child of box.children){
+      const m=child.querySelector(".msg");
+      if(m&&m.textContent===msg){existing=child;break}
+    }
+  }
+  if(existing){
+    existing.querySelector(".msg").textContent=msg;
+    const oldKey=existing.dataset.key;
+    if(oldKey&&oldKey!==key&&activeToasts.get(oldKey)===existing)activeToasts.delete(oldKey);
+    existing.dataset.key=key;activeToasts.set(key,existing);
+    if(toastTimers.has(key))clearTimeout(toastTimers.get(key));
+    toastTimers.set(key,setTimeout(()=>removeToast(existing),ms||6000));
+    return;
+  }
+  if(key.startsWith("stamp:")){
+    if(seenToastKeys.has(key))return;
+    seenToastKeys.add(key);
+  }
+  // 判定系ポップ（check:/stamp:）は全体で常に最大1個。
+  // 新しい判定結果が出たら、種類が違っても既存の判定ポップを置き換える。
+  if(isJudgement){
+    for(const child of [...box.children]){
+      const k=child.dataset.key||"";
+      if(k.startsWith("check:")||k.startsWith("stamp:"))removeToast(child);
+    }
+  }
+  // 画面上のポップ総数は最大TOAST_MAX個。超過分は古いものから必ず除去する。
+  while(box.children.length>=TOAST_MAX)removeToast(box.firstElementChild);
+  const el=document.createElement("div");el.className="toast";el.dataset.key=key;
+  const dismiss=()=>removeToast(el);
+  el.innerHTML='<div class="msg"></div>';el.querySelector(".msg").textContent=msg;
+  if(actionLabel){const b=document.createElement("button");b.textContent=actionLabel;b.onclick=()=>{actionFn&&actionFn();dismiss()};el.appendChild(b)}
+  const x=document.createElement("button");x.className="x";x.textContent="×";x.onclick=dismiss;el.appendChild(x);
+  activeToasts.set(key,el);
+  box.appendChild(el);
+  // 念のため追加後も上限を厳守する（何らかの経路で増えていた場合の保険）。
+  while(box.children.length>TOAST_MAX)removeToast(box.firstElementChild);
+  toastTimers.set(key,setTimeout(dismiss,ms||6000));
+}
+function visitedCount(){return Object.keys(visits).filter(id=>byId.has(+id)).length}
+function updateProgress(){const n=visitedCount(),t=stations.length;$("#progress").textContent=t?`${n} / ${t.toLocaleString()}駅（${(n/t*100).toFixed(1)}%）`:""}
+function geojson(){
+  return {type:"FeatureCollection",features:stations.map(s=>({type:"Feature",geometry:{type:"Point",coordinates:[s.longitude,s.latitude]},properties:{id:s.id,name:s.name,prefecture:s.prefecture,visited:visits[s.id]?1:0}}))};
+}
+function refreshPins(){if(mapReady&&map.getSource("stations"))map.getSource("stations").setData(geojson());updateProgress()}
+function circleGeo(lng,lat,r){
+  const pts=[];for(let i=0;i<=64;i++){const a=i/64*2*Math.PI;const dLat=r/111320*Math.cos(a),dLng=r/(111320*Math.cos(lat*Math.PI/180))*Math.sin(a);pts.push([lng+dLng,lat+dLat])}
+  return {type:"Feature",geometry:{type:"Polygon",coordinates:[pts]},properties:{}};
+}
+function updatePosGraphics(){
+  if(!mapReady||!pos)return;
+  if(!posMarker){const el=document.createElement("div");el.className="dot";posMarker=new maplibregl.Marker({element:el}).setLngLat([pos.lng,pos.lat]).addTo(map)}
+  else posMarker.setLngLat([pos.lng,pos.lat]);
+  const acc=map.getSource("accuracy"),rad=map.getSource("radius");
+  if(acc)acc.setData(circleGeo(pos.lng,pos.lat,Math.max(accuracy||0,10)));
+  if(rad)rad.setData(circleGeo(pos.lng,pos.lat,settings.radius));
+}
+function register(s,method,silent){
+  if(visits[s.id])return false;
+  autoSuppressed.delete(s.id);
+  const date=new Date().toISOString();
+  visits[s.id]={date,method};saveVisits();refreshPins();renderBook();
+  if(!silent)toast(`🎉 「${s.name}駅」をスタンプ登録しました`,"取り消す",()=>{
+    delete visits[s.id];autoSuppressed.add(s.id);lastAutoCheckState=`suppressed:${s.id}`;
+    saveVisits();refreshPins();renderBook();
+  },10000,`stamp:${s.id}:${date}`);
+  return true;
+}
+function autoInfoToast(state,msg,key){
+  // 自動判定のお知らせ（あと何km／登録済み／精度保留）は、同じ状態では
+  // セッション中1回だけ。GPSの揺れで最寄り駅や精度判定が切り替わっても
+  // 連発しないよう、状態が変わっても30秒の間隔を空ける。
+  if(shownAutoInfo.has(state))return;
+  shownAutoInfo.add(state);
+  const now=Date.now();
+  if(now-lastAutoInfoAt<30000)return;
+  lastAutoInfoAt=now;
+  toast(msg,null,null,6000,key);
+}
+function checkIn(method,auto){
+  // auto=true は位置情報更新による自動判定。同じ状態が続く間は通知を繰り返さず、
+  // 最寄り駅や登録状態など「状態」が変わったときだけ新たに通知する。
+  // ボタン／地図タップによる手動判定（auto=false）は、その都度結果を表示する。
+  if(!pos){if(!auto)toast("現在地が取得できていません。位置情報を許可するか、地図で現在地を指定してください",null,null,6000,"check:nopos");return}
+  if(method==="gps"&&accuracy&&accuracy>100){
+    if(auto){lastAutoCheckState="accuracy";autoInfoToast("accuracy",`GPS精度が粗いため判定を保留しました（±${Math.round(accuracy)}m）`,"check:accuracy")}
+    else toast(`GPS精度が粗いため判定を保留しました（±${Math.round(accuracy)}m）`,null,null,6000,"check:accuracy");
+    return;
+  }
+  // 駅が密集する都市部で隣の駅を誤登録しないよう、判定対象は最寄りの1駅だけ。
+  // 最寄りが登録済みなら、その先の未訪問駅は登録しない。
+  let near=null,nearD=1e18;
+  for(const s of stations){
+    const d=haversine(pos.lat,pos.lng,s.latitude,s.longitude);
+    if(d>settings.radius)autoSuppressed.delete(s.id);
+    if(d<nearD){nearD=d;near=s}
+  }
+  const hit=(near&&nearD<=settings.radius&&!visits[near.id])?near:null;
+  if(hit&&auto&&autoSuppressed.has(hit.id)){
+    lastAutoCheckState=`suppressed:${hit.id}`;return;
+  }
+  if(hit){
+    if(auto)lastAutoCheckState=`hit:${hit.id}`;
+    register(hit,method);
+  }else if(near&&visits[near.id]&&nearD<=settings.radius){
+    const state=`registered:${near.id}:${settings.radius}`;
+    if(auto&&lastAutoCheckState===state)return;
+    if(auto&&lastAutoCheckState===`hit:${near.id}`){lastAutoCheckState=state;return}
+    if(auto){lastAutoCheckState=state;autoInfoToast(state,`「${near.name}駅」は登録済みです`,`check:registered:${near.id}`)}
+    else toast(`「${near.name}駅」は登録済みです`,null,null,6000,`check:registered:${near.id}`);
+  }else if(near){
+    const state=`none:${near.id}:${settings.radius}`;
+    if(auto&&lastAutoCheckState===state)return;
+    if(auto){lastAutoCheckState=state;autoInfoToast(state,`半径${settings.radius}m内に未訪問の駅はありません（最寄り「${near.name}駅」まで${fmtDist(nearD)}）`,`check:none:${near.id}`)}
+    else toast(`半径${settings.radius}m内に未訪問の駅はありません（最寄り「${near.name}駅」まで${fmtDist(nearD)}）`,null,null,6000,`check:none:${near.id}`);
+  }
+}
+function onPos(p,manual){
+  pos={lat:p.coords?p.coords.latitude:p.lat,lng:p.coords?p.coords.longitude:p.lng};
+  accuracy=p.coords?p.coords.accuracy:null;
+  if(Date.now()-lastPosSaveAt>10000){lastPosSaveAt=Date.now();localStorage.setItem(LS_POS,JSON.stringify({...pos,t:Date.now()}))}
+  removeToast(activeToasts.get("loc:acquiring"));
+  $("#statuschip").textContent=manual?"指定した現在地を表示中":`現在地を表示中${accuracy?"（±"+Math.round(accuracy)+"m）":""}`;
+  updatePosGraphics();
+  if(!centeredOnce&&!userMoved&&map){centeredOnce=true;map.flyTo({center:[pos.lng,pos.lat],zoom:14,duration:1200})}
+  if(!manual){
+    // watchPositionの更新ごとに判定しない。4秒未満かつ移動20m未満なら間引く。
+    const now=Date.now();
+    const moved=lastCheckPos?haversine(lastCheckPos.lat,lastCheckPos.lng,pos.lat,pos.lng):1e18;
+    if(now-lastCheckAt>=4000||moved>=20){lastCheckAt=now;lastCheckPos={...pos};checkIn("gps",true)}
+  }
+}
+function startWatch(){
+  if(!("geolocation" in navigator)){$("#statuschip").textContent="位置情報が使えない環境です（対処を見る）";return}
+  if(watchId!==null)return;
+  watchId=navigator.geolocation.watchPosition(p=>onPos(p,false),err=>{
+    $("#statuschip").textContent="位置情報が許可されていません（対処を見る）";
+  },{enableHighAccuracy:true,maximumAge:10000,timeout:20000});
+}
+function googleStyleTweaks(){
+  // Googleマップ風配色: 高速=橙 幹線=黄 細い道=白 海=青 陸=ベージュ
+  try{
+    for(const layer of map.getStyle().layers){
+      const id=layer.id.toLowerCase();
+      const set=(prop,val)=>{try{map.setPaintProperty(layer.id,prop,val)}catch(e){}};
+      if(layer.type==="background")set("background-color","#f2efe9");
+      if(id.includes("water")&&layer.type==="fill")set("fill-color","#aad3df");
+      if(layer.type==="line"&&(id.includes("road")||id.includes("highway")||id.includes("motorway")||id.includes("trunk")||id.includes("primary")||id.includes("street")||id.includes("path"))){
+        if(id.includes("motorway")||id.includes("highway"))set("line-color","#f9a825");
+        else if(id.includes("trunk")||id.includes("primary"))set("line-color","#fdd835");
+        else if(id.includes("casing")||id.includes("outline"))set("line-color","#d6d6d6");
+        else set("line-color","#ffffff");
+      }
+      if(id.includes("building")&&layer.type==="fill")set("fill-color","#e8e0d0");
+    }
+  }catch(e){}
+}
+function initMap(){
+  if(typeof maplibregl==="undefined"){$("#mapfallback").style.display="flex";return}
+  let last=null;try{last=JSON.parse(localStorage.getItem(LS_POS)||"null")}catch(e){}
+  const fresh=last&&Date.now()-last.t<2*3600*1000;
+  map=new maplibregl.Map({
+    container:"map",
+    style:"https://tiles.openfreemap.org/styles/liberty",
+    center:fresh?[last.lng,last.lat]:[138.25,37.5],
+    zoom:fresh?13:5,
+    attributionControl:{compact:true}
+  });
+  map.addControl(new maplibregl.NavigationControl({showCompass:false}),"top-right");
+  map.addControl(new maplibregl.ScaleControl({maxWidth:120,unit:"metric"}),"bottom-left");
+  map.on("dragstart",e=>{if(e.originalEvent)userMoved=true});
+  map.on("zoomstart",e=>{if(e.originalEvent)userMoved=true});
+  map.on("error",e=>{if(!mapReady)$("#mapfallback").style.display="flex"});
+  map.on("load",()=>{
+    mapReady=true;$("#mapfallback").style.display="none";
+    googleStyleTweaks();
+    map.addSource("accuracy",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+    map.addLayer({id:"accuracy-fill",type:"fill",source:"accuracy",paint:{"fill-color":"#1a73e8","fill-opacity":0.15}});
+    map.addSource("radius",{type:"geojson",data:{type:"FeatureCollection",features:[]}});
+    map.addLayer({id:"radius-line",type:"line",source:"radius",paint:{"line-color":"#0a7a42","line-width":2,"line-dasharray":[2,2]}});
+    map.addSource("stations",{type:"geojson",data:geojson(),cluster:true,clusterMaxZoom:13,clusterRadius:50,
+      clusterProperties:{visitedSum:["+",["get","visited"]]}});
+    map.addLayer({id:"clusters",type:"circle",source:"stations",filter:["has","point_count"],paint:{
+      "circle-color":["case",["==",["get","visitedSum"],["get","point_count"]],"#0a7a42",["==",["get","visitedSum"],0],"#9e9e9e","#66bb8a"],
+      "circle-radius":["step",["get","point_count"],16,20,20,100,26],
+      "circle-stroke-width":2,"circle-stroke-color":"#fff"}});
+    map.addLayer({id:"cluster-count",type:"symbol",source:"stations",filter:["has","point_count"],
+      layout:{"text-field":["get","point_count_abbreviated"],"text-size":13},paint:{"text-color":"#fff"}});
+    map.addLayer({id:"pins",type:"circle",source:"stations",filter:["!",["has","point_count"]],paint:{
+      "circle-color":["case",["==",["get","visited"],1],"#0a7a42","#9e9e9e"],
+      "circle-radius":["interpolate",["linear"],["zoom"],10,5,14,9,16,12],
+      "circle-stroke-width":2,"circle-stroke-color":"#fff"}});
+    map.addLayer({id:"pin-labels",type:"symbol",source:"stations",filter:["!",["has","point_count"]],minzoom:14,
+      layout:{"text-field":["get","name"],"text-size":12,"text-offset":[0,1.1],"text-anchor":"top"},
+      paint:{"text-color":"#3c4043","text-halo-color":"#fff","text-halo-width":1.5}});
+    map.on("click","clusters",e=>{
+      const f=map.queryRenderedFeatures(e.point,{layers:["clusters"]})[0];
+      map.getSource("stations").getClusterExpansionZoom(f.properties.cluster_id).then(z=>map.easeTo({center:f.geometry.coordinates,zoom:z}));
+    });
+    map.on("click","pins",e=>{const s=byId.get(e.features[0].properties.id);if(s)showDetail(s)});
+    map.on("click",e=>{
+      if(!specifyMode)return;
+      specifyMode=false;$("#specifybanner").style.display="none";
+      onPos({lat:e.lngLat.lat,lng:e.lngLat.lng},true);checkIn("manual",false);
+    });
+    updatePosGraphics();
+  });
+}
+function showDetail(s){
+  const v=visits[s.id];
+  const dist=pos?fmtDist(haversine(pos.lat,pos.lng,s.latitude,s.longitude)):"—";
+  const q=encodeURIComponent(s.name+"駅 "+s.prefecture+" "+(s.lines[0]?s.lines[0][1]:""));
+  const sheet=$("#sheet");
+  sheet.innerHTML=`
+    <button class="close" onclick="document.querySelector('#sheet').style.display='none'">×</button>
+    <h2>${v?"🟢":"⚪"} ${esc(s.name)}駅</h2>
+    <div class="small">${esc(s.prefecture)} ／ 緯度 ${s.latitude.toFixed(5)} 経度 ${s.longitude.toFixed(5)}<br>
+    ${s.lines.map(l=>esc(l[0])+" "+esc(l[1])).join("<br>")}<br>
+    現在地から ${dist} ／ ${v?`訪問済み（${new Date(v.date).toLocaleDateString("ja-JP")}・${v.method==="gps"?"GPS":"手動"}登録）`:"未訪問"}</div>
+    <div>
+      ${v?`<button class="btn gray" id="d-remove">登録を取り消す</button>`:`<button class="btn" id="d-add">スタンプ登録する</button>`}
+      <a class="btn blue" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}">公式情報を検索</a>
+      <a class="btn gray" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${s.latitude},${s.longitude}">地図アプリで開く</a>
+    </div>`;
+  sheet.style.display="block";
+  const add=$("#d-add"),rem=$("#d-remove");
+  if(add)add.onclick=()=>{register(s,"manual");showDetail(s)};
+  if(rem)rem.onclick=()=>{delete visits[s.id];autoSuppressed.add(s.id);lastAutoCheckState=`suppressed:${s.id}`;saveVisits();refreshPins();renderBook();showDetail(s);toast("登録を取り消しました",null,null,6000,"info:removed")};
+}
+function switchView(name){
+  document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id==="view-"+name));
+  document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===name));
+  if(name==="map"&&map)setTimeout(()=>map.resize(),50);
+  if(name==="book")renderBook();
+  if(name==="settings")renderSettings();
+}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>switchView(b.dataset.view));
+let bookQ="",bookPref="",bookKind="",bookVisitedOnly=false;
+function renderBook(){
+  const el=$("#book");if(!stations.length)return;
+  const prefs=[...new Set(stations.map(s=>s.prefecture))];
+  const total=stations.length,n=visitedCount();
+  let html=`<div class="card"><b>全国 ${n} / ${total.toLocaleString()}駅（${(n/total*100).toFixed(1)}%）</b>
+    <div class="bar"><i style="width:${n/total*100}%"></i></div>`;
+  for(const p of prefs){
+    const all=stations.filter(s=>s.prefecture===p),done=all.filter(s=>visits[s.id]).length;
+    html+=`<div class="prefrow"><span class="name">${p}</span><span class="bar"><i style="width:${done/all.length*100}%"></i></span><span class="num">${done}/${all.length}</span></div>`;
+  }
+  const kinds=[["","全事業者"],["jr","JR"],["4","民営鉄道（私鉄）"],["3","公営鉄道"],["5","第三セクター"],["tram","路面電車・モノレール等"]];
+  html+=`</div><div class="filters">
+    <input id="bq" type="search" placeholder="駅名・路線名で検索" value="${bookQ.replace(/"/g,"&quot;")}">
+    <select id="bpref"><option value="">全都道府県</option>${prefs.map(p=>`<option ${p===bookPref?"selected":""}>${p}</option>`).join("")}</select>
+    <select id="bkind">${kinds.map(k=>`<option value="${k[0]}" ${k[0]===bookKind?"selected":""}>${k[1]}</option>`).join("")}</select>
+    <label class="radio"><input type="checkbox" id="bvisited" ${bookVisitedOnly?"checked":""}>訪問済みのみ</label></div><div id="blist"></div>`;
+  el.innerHTML=html;
+  const renderList=()=>{
+    const list=stations.filter(s=>(!bookQ||matchesQuery(s,bookQ))&&(!bookPref||s.prefecture===bookPref)&&(!bookKind||(bookKind==="jr"?s.kinds.includes("1")||s.kinds.includes("2"):s.kinds.includes(bookKind)))&&(!bookVisitedOnly||visits[s.id]));
+    $("#blist").innerHTML=list.slice(0,300).map(s=>{const v=visits[s.id];return `
+      <div class="station" data-id="${s.id}"><div class="stamp ${v?"done":""}">${v?"✓":"・"}</div>
+      <div><div class="nm">${esc(s.name)}駅</div><div class="sub">${esc(s.prefecture)} ／ ${esc(lineSummary(s,2,bookQ))}${v?` ／ ${new Date(v.date).toLocaleDateString("ja-JP")}・${v.method==="gps"?"GPS":"手動"}登録`:""}</div></div></div>`}).join("")
+      +(list.length>300?`<div class="small">ほか ${list.length-300}駅（検索で絞り込んでください）</div>`:"")
+      +(list.length===0?`<div class="small">該当する駅がありません</div>`:"");
+    document.querySelectorAll("#blist .station").forEach(d=>d.onclick=()=>showDetail(byId.get(+d.dataset.id)));
+  };
+  renderList();
+  $("#bq").oninput=e=>{bookQ=e.target.value.trim();renderList()};
+  $("#bpref").onchange=e=>{bookPref=e.target.value;renderList()};
+  $("#bkind").onchange=e=>{bookKind=e.target.value;renderList()};
+  $("#bvisited").onchange=e=>{bookVisitedOnly=e.target.checked;renderList()};
+}
+function renderSettings(){
+  $("#settings").innerHTML=`
+  <div class="card"><b>判定半径</b><div>
+    ${[100,200,300].map(r=>`<label class="radio"><input type="radio" name="radius" value="${r}" ${settings.radius===r?"checked":""}>${r}m</label>`).join("")}
+  </div><div class="small">現在地がこの半径内に入ると、最寄りの未訪問駅を自動でスタンプ登録します。駅が密集する場所では100mがおすすめです。</div></div>
+  <div class="card"><b>位置情報</b><div>
+    <button class="btn blue" id="s-locate">位置情報を取得する</button>
+    <button class="btn gray" id="s-specify">地図で現在地を指定する</button>
+  </div><div class="small">位置情報を許可すると、開いたときに現在地周辺を表示し、半径内の駅を自動登録します。許可しない場合も地図・一覧・手動登録は使えます。</div></div>
+  <div class="card"><b>記録のバックアップ</b><div>
+    <button class="btn gray" id="s-export">JSONを書き出す</button>
+    <label class="btn gray">JSONを読み込む<input type="file" id="s-import" accept="application/json" hidden></label>
+  </div><div class="small">記録はこのブラウザ内に保存されます。機種変更やブラウザのデータ削除に備えて、ときどき書き出しておくのがおすすめです。</div></div>
+  <div class="card"><b>出典・ライセンス</b><div class="small">
+    駅データ: 「国土数値情報（鉄道データ）」（国土交通省）2025年度版（2025年12月31日時点、CC BY 4.0）を加工して作成。都道府県の判定には「国土数値情報（行政区域データ）」を加工した簡略化境界を使っています。座標は目安です。<br>
+    対象はJR・私鉄・地下鉄・第三セクター・路面電車・モノレール・ケーブルカーなど旅客鉄道・軌道の全9,046駅です（貨物駅・信号場・BRTのバス停は含みません）。同名で300m以内の駅は1駅として数え、それ以上離れた同名駅（東京駅の京葉線ホームなど）は別駅として数えます。<br>
+    地図: © OpenStreetMap contributors / OpenMapTiles / OpenFreeMap<br>
+    ホーム画面に追加すると、アプリのように使えます（iPhone: Safariの共有ボタン→「ホーム画面に追加」）。
+  </div></div>`;
+  document.querySelectorAll("input[name=radius]").forEach(r=>r.onchange=()=>{settings.radius=+r.value;saveSettings();updatePosGraphics();$("#checkbtn").textContent=`現在地で判定する（半径${settings.radius}m）`;toast(`判定半径を${settings.radius}mにしました`,null,null,6000,"info:radius")});
+  $("#s-locate").onclick=()=>{switchView("map");startWatch();if(pos)map&&map.flyTo({center:[pos.lng,pos.lat],zoom:14})};
+  $("#s-specify").onclick=()=>{switchView("map");specifyMode=true;$("#specifybanner").style.display="block"};
+  $("#s-export").onclick=()=>{
+    const blob=new Blob([JSON.stringify({visits,settings,exportedAt:new Date().toISOString()},null,2)],{type:"application/json"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="eki-stamps.json";a.click();URL.revokeObjectURL(a.href);
+  };
+  $("#s-import").onchange=e=>{
+    const f=e.target.files[0];if(!f)return;
+    f.text().then(t=>{try{
+      const d=JSON.parse(t);const v=d.visits||d;
+      let added=0;for(const id in v){if(byId.has(+id)&&v[id]&&v[id].date){if(!visits[id])added++;visits[id]=v[id]}}
+      saveVisits();refreshPins();renderBook();toast(`読み込みました（新規${added}駅）`,null,null,6000,"info:import");
+    }catch(err){toast("読み込めませんでした。ファイル形式をご確認ください",null,null,6000,"info:import-error")}});
+  };
+}
+$("#checkbtn").onclick=()=>{if(!pos){startWatch();toast("現在地を取得しています…",null,null,6000,"loc:acquiring")}else checkIn("gps",false)};
+$("#locbtn").onclick=()=>{userMoved=false;if(pos&&map)map.flyTo({center:[pos.lng,pos.lat],zoom:14});else{startWatch();toast("現在地を取得しています…",null,null,6000,"loc:acquiring")}};
+$("#statuschip").onclick=()=>toast("位置情報が使えない場合は、ブラウザのサイト設定で位置情報を許可してください。地図タップ指定や手動登録も使えます",null,null,8000,"loc:help");
+$("#specifycancel").onclick=()=>{specifyMode=false;$("#specifybanner").style.display="none"};
+const searchEl=$("#search"),suggestEl=$("#suggest");
+searchEl.addEventListener("input",()=>{
+  const q=searchEl.value.trim();
+  if(!q){suggestEl.style.display="none";return}
+  const score=s=>s.name===q?0:s.name.startsWith(q)?1:s.name.includes(q)?2:3;
+  const hits=stations.filter(s=>matchesQuery(s,q)).sort((a,b)=>score(a)-score(b)).slice(0,20);
+  suggestEl.innerHTML=hits.map(s=>`<div data-id="${s.id}">${visits[s.id]?"🟢":"⚪"} ${esc(s.name)}駅<small>${esc(s.prefecture)}・${esc(lineSummary(s,1,q))}</small></div>`).join("")||"<div>該当なし</div>";
+  suggestEl.style.display="block";
+  suggestEl.querySelectorAll("div[data-id]").forEach(d=>d.onclick=()=>{
+    const s=byId.get(+d.dataset.id);suggestEl.style.display="none";searchEl.value=s.name;
+    switchView("map");userMoved=true;
+    if(map)map.flyTo({center:[s.longitude,s.latitude],zoom:14});
+    showDetail(s);
+  });
+});
+document.addEventListener("click",e=>{if(!e.target.closest("#searchwrap"))suggestEl.style.display="none"});
+async function boot(){
+  try{
+    const res=await fetch("data/stations.json");
+    stations=await res.json();
+  }catch(e){toast("駅データを読み込めませんでした",null,null,8000,"info:boot-error");return}
+  byId=new Map(stations.map(s=>[s.id,s]));
+  updateProgress();initMap();renderBook();renderSettings();
+  $("#checkbtn").textContent=`現在地で判定する（半径${settings.radius}m）`;
+  startWatch();
+}
+boot();
+if("serviceWorker" in navigator){
+  const hadController=!!navigator.serviceWorker.controller;
+  let swReloaded=false;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{
+    if(!hadController||swReloaded)return;swReloaded=true;location.reload();
+  });
+  navigator.serviceWorker.register("sw.js").then(reg=>{
+    reg.update().catch(()=>{});
+    document.addEventListener("visibilitychange",()=>{if(!document.hidden)reg.update().catch(()=>{})});
+  }).catch(()=>{});
+}
+</script>
+</body>
+</html>

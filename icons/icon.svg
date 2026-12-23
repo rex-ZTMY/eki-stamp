@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#0a7a42"/>
+  <!-- train front -->
+  <rect x="126" y="120" width="260" height="270" rx="52" fill="#ffffff"/>
+  <rect x="152" y="150" width="208" height="104" rx="28" fill="#17352a"/>
+  <rect x="248" y="150" width="16" height="104" fill="#ffffff"/>
+  <rect x="126" y="286" width="260" height="34" fill="#e60012"/>
+  <circle cx="188" cy="356" r="20" fill="#f9c74f"/>
+  <circle cx="324" cy="356" r="20" fill="#f9c74f"/>
+  <!-- tracks -->
+  <path d="M176 412 L146 472 M336 412 L366 472" stroke="#ffffff" stroke-width="20" stroke-linecap="round"/>
+  <path d="M150 442 H362" stroke="#ffffff" stroke-width="14" stroke-linecap="round"/>
+  <!-- map pin -->
+  <path d="M404 58c44 0 76 31 76 72 0 52-76 118-76 118S328 182 328 130c0-41 32-72 76-72z" fill="#e60012" stroke="#ffffff" stroke-width="12"/>
+  <circle cx="404" cy="130" r="28" fill="#ffffff"/>
+</svg>
