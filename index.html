@@ -414,9 +414,9 @@ function renderSettings(){
     <button class="btn gray" id="s-specify">地図で現在地を指定する</button>
   </div><div class="small">位置情報を許可すると、開いたときに現在地周辺を表示し、半径内の駅を自動登録します。許可しない場合も地図・一覧・手動登録は使えます。</div></div>
   <div class="card"><b>記録のバックアップ</b><div>
-    <button class="btn gray" id="s-export">JSONを書き出す</button>
-    <label class="btn gray">JSONを読み込む<input type="file" id="s-import" accept="application/json" hidden></label>
-  </div><div class="small">記録はこのブラウザ内に保存されます。機種変更やブラウザのデータ削除に備えて、ときどき書き出しておくのがおすすめです。</div></div>
+    <button class="btn gray" id="s-export">バックアップを取る</button>
+    <label class="btn gray">バックアップを読み込む<input type="file" id="s-import" accept="application/json" hidden></label>
+  </div><div class="small">記録はこのブラウザ内に保存されます。iPhoneではSafariで開いた場合とホーム画面のアイコンから開いた場合で記録が別々になるため、どちらか一方（ホーム画面がおすすめ）で使い続けてください。移すときは、元の画面でバックアップを取り、移行先でバックアップを読み込んでください。機種変更やデータ削除に備えて、ときどきバックアップを取るのもおすすめです。</div></div>
   <div class="card"><b>出典・ライセンス</b><div class="small">
     駅データ: 「国土数値情報（鉄道データ）」（国土交通省）2025年度版（2025年12月31日時点、CC BY 4.0）を加工して作成。都道府県の判定には「国土数値情報（行政区域データ）」を加工した簡略化境界を使っています。座標は目安です。<br>
     対象はJR・私鉄・地下鉄・第三セクター・路面電車・モノレール・ケーブルカーなど旅客鉄道・軌道の全9,046駅です（貨物駅・信号場・BRTのバス停は含みません）。同名で300m以内の駅は1駅として数え、それ以上離れた同名駅（東京駅の京葉線ホームなど）は別駅として数えます。<br>
@@ -435,8 +435,8 @@ function renderSettings(){
     f.text().then(t=>{try{
       const d=JSON.parse(t);const v=d.visits||d;
       let added=0;for(const id in v){if(byId.has(+id)&&v[id]&&v[id].date){if(!visits[id])added++;visits[id]=v[id]}}
-      saveVisits();refreshPins();renderBook();toast(`読み込みました（新規${added}駅）`,null,null,6000,"info:import");
-    }catch(err){toast("読み込めませんでした。ファイル形式をご確認ください",null,null,6000,"info:import-error")}});
+      saveVisits();refreshPins();renderBook();toast(`バックアップを読み込みました（新規${added}駅）`,null,null,6000,"info:import");
+    }catch(err){toast("バックアップを読み込めませんでした。バックアップファイルをご確認ください",null,null,6000,"info:import-error")}});
   };
 }
 $("#checkbtn").onclick=()=>{if(!pos){startWatch();toast("現在地を取得しています…",null,null,6000,"loc:acquiring")}else checkIn("gps",false)};
