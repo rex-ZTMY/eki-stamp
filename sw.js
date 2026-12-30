@@ -1,7 +1,7 @@
 // 鉄道駅スタンプラリー Service Worker
 // HTMLと駅データはネットワーク優先（常に最新版を取得し、オフライン時のみキャッシュ）。
 // 版数を上げるたびに古いキャッシュは破棄される。
-const CACHE = "eki-v6-20261230";
+const CACHE = "eki-v7-20261230";
 const ASSETS = [
   "./",
   "./index.html",
